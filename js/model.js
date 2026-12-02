@@ -13,7 +13,7 @@
     holeX: 1.5, holeZ: 1.1, offset: 0.55, inset: 2.5, loadKg: 200
   };
   const WH = CASTER.height;
-  const HW = { clamp: .09, caster: .15, screws: .1 }; // kg each, estimates for steel latches / 2 in casters / fasteners
+  const HW = { clamp: .09, caster: .15, screws: .3 }; // kg each, estimates for steel latches / 2 in casters / fasteners
 
   /* ---------- helpers ---------- */
   function rng(seed) {
@@ -35,53 +35,112 @@
 
   /* ---------- procedural textures (cached) ---------- */
   const cache = {};
-  function plyFace(variant) {
-    const k = 'ply' + variant; if (cache[k]) return cache[k];
-    return (cache[k] = canvasTex(512, 512, (g, w, h) => {
-      const r = rng(11 + variant * 97);
-      const gr = g.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, '#e2c493'); gr.addColorStop(.5, '#dbb982'); gr.addColorStop(1, '#e0c08c');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 46; i++) { // broad tonal bands
-        const y = r() * h, th = 8 + r() * 46, dark = r() < .55;
-        g.fillStyle = dark ? 'rgba(125,82,32,' + (.03 + r() * .07) + ')' : 'rgba(255,238,205,' + (.04 + r() * .07) + ')';
-        [-h, 0, h].forEach(o => g.fillRect(0, y + o, w, th));
+  /* Procedural wood: original, generated here (not a copy of any texture pack).
+     Colour, normal and roughness maps come from one height field, so grain, pores and shine agree. */
+  const WOODS = {
+    ply:      { base: '#d9b87f', dark: '#9b6b36', light: '#efdcb2', kind: 'ply',   fine: 1.0 },
+    birch:    { base: '#e8d3a6', dark: '#bd9358', light: '#f8edd2', kind: 'ply',   fine: 1.5 },
+    pine:     { base: '#e0bb78', dark: '#b06a26', light: '#f3daa4', kind: 'solid', fine: .8, knots: 2 },
+    mdf:      { base: '#b5915f', dark: '#9a794c', light: '#c9aa77', kind: 'mdf',   fine: 0 },
+    teak:     { base: '#a56d38', dark: '#69391a', light: '#c58f50', kind: 'solid', fine: 1.2 },
+    sal:      { base: '#7a4a2a', dark: '#43240f', light: '#9a6238', kind: 'solid', fine: 1.0 },
+    mahogany: { base: '#8c4a31', dark: '#52241a', light: '#ae6c4e', kind: 'solid', fine: 1.3 },
+    walnut:   { base: '#6c4934', dark: '#38210f', light: '#8c6448', kind: 'solid', fine: 1.1 }
+  };
+  const hexRGB = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const lerp = (a, b, t) => a + (b - a) * t, clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
+  function hash(i, j, s) {
+    let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  }
+  function pn(x, y, px, py, s) { // periodic value noise
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const x0 = ((xi % px) + px) % px, x1 = (x0 + 1) % px, y0 = ((yi % py) + py) % py, y1 = (y0 + 1) % py;
+    const A = hash(x0, y0, s), B = hash(x1, y0, s), C = hash(x0, y1, s), D = hash(x1, y1, s);
+    return A + (B - A) * u + (C - A) * v + (A - B - C + D) * u * v;
+  }
+  function tex(N, fillFn, srgb) {
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), id = g.createImageData(N, N); fillFn(id.data); g.putImageData(id, 0, 0);
+    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
+    if (srgb) t.encoding = T.sRGBEncoding; return t;
+  }
+  function woodMaps(id, variant) {
+    const key = 'w:' + id + ':' + variant; if (cache[key]) return cache[key];
+    const W = WOODS[id], N = 512, seed = variant * 131 + id.length * 17 + id.charCodeAt(0);
+    const c0 = hexRGB(W.base), c1 = hexRGB(W.dark), c2 = hexRGB(W.light);
+    const col = new Uint8ClampedArray(N * N * 4), hgt = new Float32Array(N * N), rgh = new Float32Array(N * N);
+    const knots = []; const kr = rng(seed + 9);
+    for (let i = 0; i < (W.knots || 0); i++) knots.push([kr(), kr(), .035 + kr() * .035]);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = x / N, fy = y / N, o = y * N + x;
+      let tn, h, pore = 0;
+      if (W.kind === 'mdf') {
+        const a = pn(fx * 160, fy * 160, 160, 160, seed + 1), b = pn(fx * 300, fy * 300, 300, 300, seed + 2);
+        tn = .5 + (a - .5) * .28 + (b - .5) * .2; h = a * .5 + b * .5;
+      } else {
+        const warp = pn(fx * 3, fy * 6, 3, 6, seed + 1) * .5 + pn(fx * 8, fy * 12, 8, 12, seed + 2) * .18;
+        const band = pn(fx * 2, fy * 14 + warp, 2, 14, seed + 3);
+        const streak = pn(fx * 6, fy * 64, 6, 64, seed + 4);
+        const fib = pn(fx * 14, fy * 230, 14, 230, seed + 5);
+        const fib2 = pn(fx * 30, fy * 440, 30, 440, seed + 6);
+        const por = pn(fx * 70, fy * 320, 70, 320, seed + 7);
+        tn = .5 + (band - .5) * .42 + (streak - .5) * .4 * W.fine + (fib - .5) * .46 + (fib2 - .5) * .28;
+        if (W.kind === 'ply' && Math.abs(fy - .5) < .0025) tn -= .25; // veneer joint line
+        if (por > .8) { pore = (por - .8) * 4; tn -= pore * .22; }
+        for (const k of knots) {
+          const dx = (fx - k[0] + 1.5) % 1 - .5, dy = ((fy - k[1] + 1.5) % 1 - .5) * 2.2, d = Math.sqrt(dx * dx + dy * dy);
+          if (d < k[2]) { const q = clamp01(1 - d / k[2]); tn = lerp(tn, .12 + .1 * Math.sin(d * 420), q * .85); }
+        }
+        h = fib * .45 + fib2 * .3 + streak * .15 - pore * .9;
       }
-      for (let i = 0; i < 300; i++) { // grain lines (tileable: integer sine periods, wrapped in y)
-        const y0 = r() * h, k2 = 1 + Math.floor(r() * 3), amp = 1 + r() * 7, ph = r() * 6.283;
-        g.strokeStyle = 'rgba(105,66,24,' + (.05 + r() * .2) + ')'; g.lineWidth = .5 + r() * 1.5;
-        [-h, 0, h].forEach(o => {
-          g.beginPath();
-          for (let x = 0; x <= w; x += 8) {
-            const y = y0 + o + Math.sin(x / w * 6.2832 * k2 + ph) * amp;
-            x ? g.lineTo(x, y) : g.moveTo(x, y);
-          }
+      tn = clamp01(tn);
+      const r = tn < .5 ? lerp(c1[0], c0[0], tn * 2) : lerp(c0[0], c2[0], (tn - .5) * 2);
+      const g = tn < .5 ? lerp(c1[1], c0[1], tn * 2) : lerp(c0[1], c2[1], (tn - .5) * 2);
+      const b = tn < .5 ? lerp(c1[2], c0[2], tn * 2) : lerp(c0[2], c2[2], (tn - .5) * 2);
+      col[o * 4] = r; col[o * 4 + 1] = g; col[o * 4 + 2] = b; col[o * 4 + 3] = 255;
+      hgt[o] = h; rgh[o] = .5 + (W.kind === 'mdf' ? .2 : (1 - tn) * .16 + pore * .12);
+    }
+    const K = W.kind === 'mdf' ? 1.2 : 3.2;
+    const out = {
+      map: tex(N, d => d.set(col), true),
+      normal: tex(N, d => {
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const xl = hgt[y * N + (x + N - 1) % N], xr = hgt[y * N + (x + 1) % N], yu = hgt[((y + N - 1) % N) * N + x], yd = hgt[((y + 1) % N) * N + x];
+          let nx = (xl - xr) * K, ny = (yd - yu) * K, nz = 1; const l = Math.sqrt(nx * nx + ny * ny + 1);
+          const o = (y * N + x) * 4; d[o] = (nx / l * .5 + .5) * 255; d[o + 1] = (ny / l * .5 + .5) * 255; d[o + 2] = (nz / l * .5 + .5) * 255; d[o + 3] = 255;
+        }
+      }, false),
+      rough: tex(N, d => { for (let i = 0; i < N * N; i++) { const v = clamp01(rgh[i]) * 255; d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } }, false)
+    };
+    return (cache[key] = out);
+  }
+  function woodEdge(id) {
+    const key = 'e:' + id; if (cache[key]) return cache[key];
+    const W = WOODS[id];
+    return (cache[key] = canvasTex(256, 128, (g, w, h) => {
+      const r = rng(5 + id.length), c0 = W.base, c1 = W.dark, c2 = W.light;
+      if (W.kind === 'ply') {
+        const layers = 7, lh = h / layers;
+        for (let i = 0; i < layers; i++) {
+          g.fillStyle = i % 2 ? c1 : c2; g.fillRect(0, i * lh, w, lh);
+          g.fillStyle = 'rgba(60,34,10,.5)'; g.fillRect(0, i * lh, w, 1.3);
+        }
+        g.globalAlpha = .35; g.fillStyle = c0; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+      } else if (W.kind === 'mdf') {
+        g.fillStyle = c0; g.fillRect(0, 0, w, h);
+      } else {
+        g.fillStyle = c0; g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 14; i++) { // end-grain growth rings seen from the side
+          g.strokeStyle = 'rgba(40,22,8,' + (.12 + r() * .22) + ')'; g.lineWidth = .8 + r() * 1.4;
+          const y = r() * h; g.beginPath(); g.moveTo(0, y);
+          for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x / w * 6.28 * (1 + Math.floor(r() * 2)) + i) * 3);
           g.stroke();
-        });
-      }
-      for (let i = 0; i < 5; i++) { // cathedral figure
-        const cx = r() * w, cy = r() * h, n = 7 + Math.floor(r() * 6);
-        for (let j = 1; j <= n; j++) {
-          g.strokeStyle = 'rgba(112,70,26,' + (.07 + r() * .08) + ')'; g.lineWidth = .8 + r();
-          g.beginPath(); g.ellipse(cx, cy, 24 + j * 20, 5 + j * 3.2, 0, Math.PI, 0); g.stroke();
         }
       }
-      for (let i = 0; i < 1100; i++) { // pores
-        g.fillStyle = 'rgba(88,54,20,' + (.07 + r() * .16) + ')';
-        g.fillRect(r() * w, r() * h, 2 + r() * 12, .7);
-      }
-    }));
-  }
-  function plyEdge() {
-    if (cache.edge) return cache.edge;
-    return (cache.edge = canvasTex(256, 128, (g, w, h) => {
-      const r = rng(5), layers = 7, lh = h / layers;
-      for (let i = 0; i < layers; i++) {
-        g.fillStyle = i % 2 ? '#c99a5c' : '#e7cf9f'; g.fillRect(0, i * lh, w, lh);
-        g.fillStyle = 'rgba(70,40,10,.55)'; g.fillRect(0, i * lh, w, 1.4);
-      }
-      for (let i = 0; i < 900; i++) {
-        g.fillStyle = 'rgba(90,55,20,' + (r() * .22) + ')'; g.fillRect(r() * w, r() * h, 1 + r() * 4, 1);
+      for (let i = 0; i < 1100; i++) {
+        g.fillStyle = (r() < .5 ? 'rgba(40,22,8,' : 'rgba(255,240,210,') + (r() * .2) + ')'; g.fillRect(r() * w, r() * h, 1 + r() * 4, 1);
       }
     }));
   }
@@ -171,9 +230,9 @@
         role: 'The floor of the usable space.', notes: ['Sand about 1/16 in off the platform edges so it drops in.', 'Usable interior is about ' + (S - 1.4) + ' × ' + (S - 1.4) + ' × ' + (S - 1.5) + ' in.'] })
     };
   }
-  function totals(S) {
-    const I = info(S); let kg = 0, n = 0;
-    Object.values(I).forEach(p => { kg += p.kg * p.qty; n += p.qty; });
+  function totals(S, density) {
+    const I = info(S), d = density || DENSITY; let kg = 0, n = 0;
+    Object.values(I).forEach(p => { kg += p.vol * 0.000016387 * d * p.qty; n += p.qty; });
     const iw = S - 1.4, ih = S - 1.5, litres = iw * iw * ih * 0.016387;
     const clampQty = S > 20 ? 8 : 4, clampsKg = clampQty * HW.clamp, castersKg = 4 * HW.caster, screwsKg = HW.screws;
     return { pieces: n, panelsKg: kg, kg: kg + clampsKg + castersKg + screwsKg, clampQty, clampsKg, castersKg, screwsKg, litres, iw, ih, totalH: S + WH };
@@ -192,8 +251,9 @@
 
     function mat(o, flat) {
       const m = new T.MeshStandardMaterial(o);
-      m.userData.full = { map: o.map || null, bump: o.bumpMap || null, color: m.color.clone() };
+      m.userData.full = { map: o.map || null, bump: o.bumpMap || null, normal: null, rough: null, roughness: m.roughness, color: m.color.clone() };
       m.userData.flat = new T.Color(flat);
+      m.userData.orig = { full: Object.assign({}, m.userData.full, { color: m.color.clone() }), flat: new T.Color(flat), rough: m.roughness, metal: m.metalness };
       mats.push(m); return m;
     }
     const steelTex = noiseTex('steel', '#c5c9ce', .18, 1600, 256, 256, true);
@@ -264,8 +324,9 @@
         const m = mat({ color: 0xffffff, map: noiseTex('felt', '#78a38b', .22, 3200, 256, 256, false), roughness: .95 }, 0xafd1bf);
         ms = [m, m];
       } else {
-        const face = mat({ color: tint, map: plyFace(variant), bumpMap: plyFace(variant), bumpScale: .7, roughness: .6 }, 0xddb98c);
-        const edge = mat({ color: 0xffffff, map: plyEdge(), roughness: .75 }, 0xc4986a);
+        const face = mat({ color: tint, roughness: 1, metalness: 0, normalScale: new T.Vector2(.9, .9) }, 0xddb98c);
+        const edge = mat({ color: 0xffffff, roughness: .75 }, 0xc4986a);
+        face.userData.variant = variant; face.userData.tint = tint.clone();
         face.userData.role = 'face'; edge.userData.role = 'edge'; face.userData.grp = edge.userData.grp = grp;
         ms = [face, edge];
       }
@@ -347,8 +408,44 @@
       tag(mk.g, inst); insts.push(inst); casters.push(mk);
     });
 
+    /* weld-nuts: black M5 nut (8 mm across flats, 4 mm high, estimates) with 4 welded blades, set flush in the top face of the inside platform board (H).
+       They float up out of the platform in the exploded view. */
+    const NUT = { af: 8 / 25.4, h: 4 / 25.4, blade: .09, float: 5, hit: 1.0 };
+    const baseNode = byName['Inside platform'].node;
+    const nutMat = mat({ color: 0x050505, roughness: .42, metalness: .4 }, 0x111111);
+    const nutHoleMat = mat({ color: 0x8a8a8a, roughness: .5, metalness: .6 }, 0x888888);
+    const discMat = new T.MeshBasicMaterial({ color: 0x0b0b0b });
+    const guideMat = new T.LineBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: .55 });
+    const nutGroups = [], nutOutlines = [], nutGuides = [], nutDiscs = [];
+    let ni = 0;
+    cpos.forEach(c => [-1, 1].forEach(sx => [-1, 1].forEach(sz => {
+      const x0 = c[0] - S / 2 + sx * CASTER.holeX / 2, z0 = c[1] - S / 2 + sz * CASTER.holeZ / 2, y0 = 2 * t - NUT.h / 2 + .006;
+      const g = new T.Group();
+      const hex = new T.Mesh(new T.CylinderGeometry(NUT.af / Math.sqrt(3), NUT.af / Math.sqrt(3), NUT.h, 6), nutMat);
+      hex.rotation.y = Math.PI / 6; hex.castShadow = hex.receiveShadow = true; g.add(hex);
+      const hole = new T.Mesh(new T.CylinderGeometry(.075, .075, NUT.h + .01, 16), nutHoleMat);
+      hole.position.y = .003; g.add(hole);
+      for (let k = 0; k < 4; k++) {
+        const bl = new T.Mesh(new T.BoxGeometry(NUT.blade, NUT.h + .06, .035), nutMat);
+        const an = k * Math.PI / 2;
+        bl.position.set(Math.cos(an) * (NUT.af / 2 + NUT.blade / 2), -.03, Math.sin(an) * (NUT.af / 2 + NUT.blade / 2));
+        bl.rotation.y = -an; bl.castShadow = true; g.add(bl);
+      }
+      // large invisible click box (about 1 in square) so a nut is easy to hit
+      const hit = new T.Mesh(new T.BoxGeometry(NUT.hit, NUT.hit, NUT.hit), new T.MeshStandardMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
+      hit.position.y = .25; hit.userData.isHit = true; g.add(hit);
+      const ol = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(NUT.hit, NUT.hit, NUT.hit)), new T.LineBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: .8 }));
+      ol.position.y = .25; ol.visible = false; g.add(ol); nutOutlines.push(ol);
+      g.position.set(x0, y0, z0); g.userData.baseY = y0; baseNode.add(g); nutGroups.push(g);
+      const disc = new T.Mesh(new T.CylinderGeometry(.19, .19, .004, 20), discMat); disc.position.set(x0, 2 * t + .004, z0); disc.visible = false; baseNode.add(disc); nutDiscs.push(disc);
+      const gl = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0, 0, 0), new T.Vector3(0, 1, 0)]), guideMat);
+      gl.position.set(x0, 2 * t, z0); gl.visible = false; baseNode.add(gl); nutGuides.push(gl);
+      const inst = { id: 'nut-' + (++ni), key: 'nut', name: 'Weld-nut ' + ni + ' · ' + c[2], meshes: [], kind: 'nut', grp: 'hw' };
+      tag(g, inst); insts.push(inst);
+    })));
+
     /* state */
-    const state = { lift: 0, spread: 0, wheelDrop: 0, clamp: 0, spin: 0, swivel: 0 };
+    const state = { lift: 0, spread: 0, wheelDrop: 0, clamp: 0, spin: 0, swivel: 0, nutFloat: 0 };
     const K = 1.15;
     function setState(s) {
       Object.assign(state, s);
@@ -359,6 +456,12 @@
         if (p.grp === 'lid') y += L;
         p.node.position.set(x, y, z);
       });
+      const nf = state.nutFloat, showOl = opts.outlines !== false && nf > .3;
+      nutGroups.forEach((g, i) => {
+        g.position.y = g.userData.baseY + nf * NUT.float;
+        nutOutlines[i].visible = showOl; nutDiscs[i].visible = nf > .05;
+        nutGuides[i].visible = nf > .05; nutGuides[i].scale.y = Math.max(.001, nf * NUT.float);
+      });
       levers.forEach(l => { l.rotation.x = -Math.min(1, state.clamp) * 1.95; });
       wheelsG.position.y = WH - state.wheelDrop * 7;
       casters.forEach(c => {
@@ -367,32 +470,41 @@
         c.g.children[0].rotation.y = state.swivel;
       });
     }
-    let texOn = true;
+    let texOn = true, finish = 'wood', woodId = opts.wood || 'ply';
     function setTextures(on) {
       texOn = on;
       mats.forEach(m => {
         const f = m.userData.full;
-        if (on) { m.map = f.map; m.bumpMap = f.bump; m.color.copy(f.color); }
-        else { m.map = null; m.bumpMap = null; m.color.copy(m.userData.flat); }
+        if (on) { m.map = f.map; m.bumpMap = f.bump; m.normalMap = f.normal; m.roughnessMap = f.rough; m.color.copy(f.color); m.roughness = f.roughness; }
+        else { m.map = null; m.bumpMap = null; m.normalMap = null; m.roughnessMap = null; m.color.copy(m.userData.flat); m.roughness = f.rough ? .6 : f.roughness; }
         m.needsUpdate = true;
       });
     }
-    function setFinish(f) {
+    function applySkin() {
       mats.forEach(m => {
         const role = m.userData.role; if (!role) return;
-        if (!m.userData.orig) m.userData.orig = { full: Object.assign({}, m.userData.full, { color: m.userData.full.color.clone() }), flat: m.userData.flat.clone(), rough: m.roughness, metal: m.metalness };
-        const o = m.userData.orig;
-        if (f === 'shulker') {
+        const o = m.userData.orig, W = WOODS[woodId];
+        if (finish === 'shulker') {
           let map, flat;
           if (role === 'face') { const lid = m.userData.grp === 'lid'; map = pixelTex(lid ? 'sk-lid' : 'sk-tray', lid ? '#8a4fb0' : '#b085cf', .16, lid ? 3 : 8, 26); flat = lid ? 0x8a4fb0 : 0xb085cf; }
           else if (role === 'edge') { map = pixelTex('sk-edge', '#6a3a8c', .12, 21, 8); flat = 0x6a3a8c; }
           else { map = pixelTex('sk-lip', '#e2cdf2', .1, 5, 10); flat = 0xe2cdf2; }
-          m.userData.full = { map, bump: null, color: new T.Color(0xffffff) }; m.userData.flat = new T.Color(flat);
-          m.roughness = .55; m.metalness = .05;
-        } else { m.userData.full = o.full; m.userData.flat = o.flat; m.roughness = o.rough; m.metalness = o.metal; }
+          m.userData.full = { map, bump: null, normal: null, rough: null, roughness: .55, color: new T.Color(0xffffff) }; m.userData.flat = new T.Color(flat);
+          m.metalness = .05;
+        } else if (role === 'face') {
+          const wm = woodMaps(woodId, m.userData.variant);
+          m.userData.full = { map: wm.map, bump: null, normal: wm.normal, rough: wm.rough, roughness: 1, color: m.userData.tint.clone() };
+          m.userData.flat = new T.Color(W.base); m.metalness = 0;
+        } else if (role === 'edge') {
+          m.userData.full = { map: woodEdge(woodId), bump: null, normal: null, rough: null, roughness: .75, color: new T.Color(0xffffff) };
+          m.userData.flat = new T.Color(W.dark); m.metalness = 0;
+        } else { m.userData.full = o.full; m.userData.flat = o.flat; m.metalness = o.metal; }
       });
       setTextures(texOn);
     }
+    function setFinish(f) { finish = f; applySkin(); }
+    function setWood(id) { if (WOODS[id]) { woodId = id; applySkin(); } }
+    applySkin();
     const hl = new T.Color(0xff9a2e);
     function highlight(pred, strength) {
       insts.forEach(p => {
@@ -403,8 +515,8 @@
       });
     }
     setState({});
-    return { root, boxG, wheelsG, insts, pickables, setState, setTextures, setFinish, highlight, state, S, info: INFO, totals: totals(S), casters };
+    return { root, boxG, wheelsG, insts, pickables, setState, setTextures, setFinish, setWood, highlight, state, S, info: INFO, totals: totals(S), casters };
   }
 
-  global.Shulker = { HW, build, info, totals, makeEnv, CASTER, WH, DENSITY, MM };
+  global.Shulker = { WOODS, HW, build, info, totals, makeEnv, CASTER, WH, DENSITY, MM };
 })(window);

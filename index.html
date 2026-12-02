@@ -1,69 +1,68 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shulker Box — Plywood storage on wheels</title>
-<meta name="description" content="Shulker Box and Shulker Box XL: 15-piece plywood storage boxes with a sliding lid, inside lip, clamps and 2 inch casters. Scroll to take one apart.">
 <link rel="stylesheet" href="css/site.css">
 <script defer src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script defer src="js/i18n.js"></script>
+<script defer src="js/site.js"></script>
 <script defer src="js/model.js"></script>
 <script defer src="js/landing.js"></script>
 </head>
 <body>
-<nav class="nav"><a class="brand" href="index.html">Shulker</a>
-  <a href="#c1">Sizes</a><a href="#c3">Inside</a><a href="#c4">Wheels</a>
-  <a href="shulker-box.html">Shulker Box</a><a href="shulker-box-xl.html">Shulker Box XL</a></nav>
+<nav id="nav"></nav>
 <canvas id="bg"></canvas>
 <div id="pins"></div>
-<div class="scrollcue" id="cue">Scroll</div>
+<div class="scrollcue" id="cue" data-i18n="l.scroll"></div>
 
 <main class="story">
   <section class="chapter hero" id="c0"><div class="copy">
-    <div class="eyebrow">Shulker Box</div>
-    <h1>Storage that <span class="grad">rolls.</span></h1>
-    <p>A two-piece plywood box with a sliding lid, an inside lip, side clamps and four swivel casters. Fifteen parts, cut from one guide.</p>
+    <div class="eyebrow" data-i18n="l.hero.eye"></div>
+    <h1 data-i18n="l.hero.h"></h1>
+    <p data-i18n="l.hero.p"></p>
   </div></section>
-
   <section class="chapter right" id="c1"><div class="copy">
-    <div class="eyebrow">Two sizes</div>
-    <h2>18 inches. And 26.</h2>
-    <p>Same build, scaled. The Shulker Box is an 18 in cube. The XL is a 26 in cube. Both stand on 2 in casters, so each rises 2.75 in above its cube <span class="tag est">est</span>.</p>
-    <div class="stats"><div><b data-f="box.totalH">–</b><span>Shulker Box on casters, in</span></div><div><b data-f="xl.totalH">–</b><span>Shulker Box XL on casters, in</span></div></div>
+    <div class="eyebrow" data-i18n="l.sizes.eye"></div>
+    <h2 data-i18n="l.sizes.h"></h2>
+    <p data-i18n="l.sizes.p"></p>
+    <div class="stats"><div><b data-f="box.totalH">–</b><span data-i18n="l.sizes.s1"></span></div><div><b data-f="xl.totalH">–</b><span data-i18n="l.sizes.s2"></span></div></div>
   </div></section>
-
   <section class="chapter" id="c2"><div class="copy">
-    <div class="eyebrow">Clamps</div>
-    <h2>Flip the clamps. Lift the lid.</h2>
-    <p>The lid is 5 in short of the full height and slides straight up off the tray. Toggle clamps straddle the seam on every side: four on the Shulker Box, eight on the XL.</p>
+    <div class="eyebrow" data-i18n="l.clamp.eye"></div>
+    <h2 data-i18n="l.clamp.h"></h2>
+    <p data-i18n="l.clamp.p"></p>
   </div></section>
-
   <section class="chapter right" id="c3"><div class="copy">
-    <div class="eyebrow">Inside</div>
-    <h2>Fifteen parts. Each one named.</h2>
-    <p>Boards A to H. Lid panels, tray panels, a blue lip that stands 2 in above the tray, and a platform that drops inside it. Eleven pieces are 0.5 in boards; four are 0.2 in lip panels.</p>
-    <div class="stats"><div><b>15</b><span>pieces</span></div><div><b data-f="xl.litres">–</b><span>litres usable, XL</span></div></div>
+    <div class="eyebrow" data-i18n="l.inside.eye"></div>
+    <h2 data-i18n="l.inside.h"></h2>
+    <p data-i18n="l.inside.p"></p>
+    <div class="stats"><div><b>15</b><span data-i18n="l.inside.s1"></span></div><div><b data-f="xl.litres">–</b><span data-i18n="l.inside.s2"></span></div></div>
   </div></section>
-
+  <section class="chapter" id="c3b"><div class="copy">
+    <div class="eyebrow" data-i18n="l.nuts.eye"></div>
+    <h2 data-i18n="l.nuts.h"></h2>
+    <p data-i18n="l.nuts.p"></p>
+  </div></section>
   <section class="chapter" id="c4"><div class="copy">
-    <div class="eyebrow">Wheels</div>
-    <h2>Now it <span class="grad">rolls.</span></h2>
-    <p>Four 2 in polyurethane swivel casters, rated up to 200 kg on the listing. Two have brakes. Set 2.5 in in from each edge, a turning wheel stays inside the footprint.</p>
-    <p style="font-size:14px;color:#9a9aa0">Plate size and height are typical values, not from the listing. Details on each product page.</p>
+    <div class="eyebrow" data-i18n="l.wheels.eye"></div>
+    <h2 data-i18n="l.wheels.h"></h2>
+    <p data-i18n="l.wheels.p"></p>
+    <p style="font-size:14px;color:var(--mute)" data-i18n="l.wheels.note"></p>
   </div></section>
-
   <section class="chapter right" id="c5"><div class="copy">
-    <div class="eyebrow">Finish</div>
-    <h2>Made to be looked at.</h2>
-    <p>Plywood faces with visible grain and layered edges. A blue lip. A green platform. Steel clamps with a brushed finish. Textures here are visual only; the guides do not set finishes.</p>
+    <div class="eyebrow" data-i18n="l.finish.eye"></div>
+    <h2 data-i18n="l.finish.h"></h2>
+    <p data-i18n="l.finish.p"></p>
   </div></section>
-
   <section class="chapter center" id="c6"><div class="copy">
-    <div class="eyebrow">Choose yours</div>
-    <h2>Click, spin, inspect.</h2>
-    <p>Each product page has a model you can turn around. Click any panel, clamp or wheel for its size and spec.</p>
+    <div class="eyebrow" data-i18n="l.pick.eye"></div>
+    <h2 data-i18n="l.pick.h"></h2>
+    <p data-i18n="l.pick.p"></p>
     <div class="cards">
-      <a class="card" href="shulker-box.html"><h3>Shulker Box</h3><small>18 × 18 × 18 in · 4 clamps</small><span class="go">Open the 3D model →</span></a>
-      <a class="card" href="shulker-box-xl.html"><h3>Shulker Box XL</h3><small>26 × 26 × 26 in · 8 clamps</small><span class="go">Open the 3D model →</span></a>
+      <a class="card" href="shulker-box.html"><h3 data-i18n="nav.box"></h3><small data-i18n="l.card.box"></small><span class="go" data-i18n="l.card.go"></span></a>
+      <a class="card" href="shulker-box-xl.html"><h3 data-i18n="nav.xl"></h3><small data-i18n="l.card.xl"></small><span class="go" data-i18n="l.card.go"></span></a>
+      <a class="card" href="cutlist.html"><h3 data-i18n="nav.cut"></h3><small data-i18n="l.card.cut"></small><span class="go" data-i18n="l.card.cuts"></span></a>
     </div>
   </div></section>
 </main>
-<div class="foot">Part sizes from the Shulker Box Build Guides. Caster details from the techtools.com.bd listing. Casters are 2 in PU swivel casters; plate size and height are estimates.</div>
+<div class="foot" data-i18n="l.foot"></div>
 </body></html>

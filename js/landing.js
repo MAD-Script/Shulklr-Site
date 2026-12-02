@@ -1,7 +1,9 @@
 /* Landing: one fixed WebGL canvas, scroll drives camera + explode state. */
 (function () {
   'use strict';
-  const T = THREE, SH = window.Shulker, $ = (s, r) => (r || document).querySelector(s);
+  const T = THREE, SH = window.Shulker, X = window.SITE, t = X.t, $ = (s, r) => (r || document).querySelector(s);
+  X.mountNav($('#nav'), 'index.html', [['#c1', 'nav.sizes'], ['#c3', 'nav.inside'], ['#c3b', 'nav.nuts'], ['#c4', 'nav.wheels']]);
+  X.applyI18n(document);
   const cvs = $('#bg');
   const renderer = new T.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -10,8 +12,9 @@
   const scene = new T.Scene(); scene.environment = SH.makeEnv(renderer);
   const cam = new T.PerspectiveCamera(26, 1, 1, 2000);
 
-  const small = SH.build(18), big = SH.build(26);
+  const small = SH.build(18, { outlines: false }), big = SH.build(26, { outlines: false });
   scene.add(small.root, big.root);
+  small.setWood(X.wood.id); big.setWood(X.wood.id); X.onWood(() => { small.setWood(X.wood.id); big.setWood(X.wood.id); });
 
   const key = new T.DirectionalLight(0xffeedd, 1.9); key.position.set(-60, 130, 90); key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048); const sc = key.shadow.camera; sc.left = sc.bottom = -110; sc.right = sc.top = 110; sc.near = 10; sc.far = 400; key.shadow.bias = -.0005; key.shadow.radius = 6;
@@ -24,16 +27,19 @@
   fg.fillStyle = rg; fg.fillRect(0, 0, 256, 256);
   const floor = new T.Mesh(new T.CircleGeometry(190, 64), new T.MeshStandardMaterial({ color: 0x0a0a0c, roughness: .92, metalness: 0, transparent: true, alphaMap: new T.CanvasTexture(fl) }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -.02; floor.receiveShadow = true; scene.add(floor);
+  const themeFx = () => { const d = X.theme() === 'dark'; floor.material.color.set(d ? 0x0a0a0c : 0xd9d9df); renderer.toneMappingExposure = d ? .95 : 1.1; };
+  themeFx(); window.addEventListener('sb-theme', themeFx);
 
   /* keyframes per chapter */
   const KF = [
-    { az: 38, el: 13, r: 150, tx: -11, ty: 13, tz: 0, off: .27, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26 },
-    { az: 24, el: 11, r: 138, tx: -12, ty: 13, tz: 0, off: -.2, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26 },
-    { az: 32, el: 17, r: 118, tx: -2, ty: 25, tz: 0, off: .2, lift: 1, spread: 0, wd: 0, clamp: 1, sx: -46 },
-    { az: 42, el: 19, r: 222, tx: 0, ty: 33, tz: 0, off: -.2, lift: 1, spread: 1, wd: 0, clamp: 1, sx: -110 },
-    { az: 36, el: 3, r: 96, tx: -9, ty: 5, tz: 0, off: .2, lift: 0, spread: 0, wd: 1, clamp: 0, sx: -26 },
-    { az: 28, el: 8, r: 52, tx: -6, ty: 20, tz: 13, off: -.2, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26 },
-    { az: 32, el: 15, r: 162, tx: -11, ty: 13, tz: 0, off: 0, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26 }
+    { az: 38, el: 13, r: 150, tx: -11, ty: 13, tz: 0, off: .27, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26, nf: 0 },
+    { az: 24, el: 11, r: 138, tx: -12, ty: 13, tz: 0, off: -.2, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26, nf: 0 },
+    { az: 32, el: 17, r: 118, tx: -2, ty: 25, tz: 0, off: .2, lift: 1, spread: 0, wd: 0, clamp: 1, sx: -46, nf: 0 },
+    { az: 42, el: 19, r: 222, tx: 0, ty: 33, tz: 0, off: -.2, lift: 1, spread: 1, wd: 0, clamp: 1, sx: -110, nf: 1 },
+    { az: 38, el: 34, r: 15, tx: -10.5, ty: 15, tz: -10.5, off: .2, lift: 1, spread: 1, wd: 0, clamp: 1, sx: -110, nf: 1.4 },
+    { az: 36, el: 3, r: 96, tx: -9, ty: 5, tz: 0, off: .2, lift: 0, spread: 0, wd: 1, clamp: 0, sx: -26, nf: 0 },
+    { az: 28, el: 8, r: 52, tx: -6, ty: 20, tz: 13, off: -.2, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26, nf: 0 },
+    { az: 32, el: 15, r: 162, tx: -11, ty: 13, tz: 0, off: 0, lift: 0, spread: 0, wd: 0, clamp: 0, sx: -26, nf: 0 }
   ];
   const NAMES = Object.keys(KF[0]);
   const chapters = [...document.querySelectorAll('.chapter')];
@@ -58,9 +64,10 @@
   }
 
   /* pins for the exploded chapter */
-  const pinDefs = [['Lid panel · left', 'B', 'Lid panel', '20.5 × 26 × 0.5'], ['Tray panel · left', 'D', 'Tray panel', '4.5 × 26 × 0.5'], ['Lip panel · left', 'F', 'Lip panel', '6.5 × 25 × 0.2'], ['Inside platform', 'H', 'Platform', '24.6 × 24.6 × 0.5'], ['Lid top board', 'A', 'Top board', '26 × 26 × 0.5']];
+  const IN = ' ' + t('u.in');
+  const pinDefs = [['Lid panel · left', 'B', 'pin.lid', '20.5 × 26 × 0.5' + IN], ['Tray panel · left', 'D', 'pin.tray', '4.5 × 26 × 0.5' + IN], ['Lip panel · left', 'F', 'pin.lip', '6.5 × 25 × 0.2' + IN], ['Inside platform', 'H', 'pin.plat', '24.6 × 24.6 × 0.5' + IN], ['Weld-nut 1 · front-left', '⬡', 'pin.nut', t('pin.nutd')], ['Lid top board', 'A', 'pin.top', '26 × 26 × 0.5' + IN]];
   const pinHost = $('#pins'), pins = pinDefs.map(d => {
-    const el = document.createElement('div'); el.className = 'pin'; el.innerHTML = '<i>' + d[1] + '</i><span>' + d[2] + ' · ' + d[3] + ' in</span>'; pinHost.appendChild(el);
+    const el = document.createElement('div'); el.className = 'pin'; el.innerHTML = '<i>' + d[1] + '</i><span>' + X.n(t(d[2]) + ' · ' + d[3]) + '</span>'; pinHost.appendChild(el);
     return { el, inst: big.insts.find(p => p.name === d[0]) };
   });
   const v3 = new T.Vector3();
@@ -69,7 +76,7 @@
   const sums = { box: small.totals, xl: big.totals };
   document.querySelectorAll('[data-f]').forEach(el => {
     const [a, b] = el.dataset.f.split('.'); const v = sums[a][b];
-    el.textContent = b === 'litres' ? Math.round(v) : v.toFixed(2).replace(/\.?0+$/, '');
+    el.textContent = X.n(b === 'litres' ? Math.round(v) : v.toFixed(2).replace(/\.?0+$/, ''));
   });
 
   function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; measure(); }
@@ -84,7 +91,7 @@
     const y = scrollY, tg = target(y), k = 1 - Math.pow(.0025, dt);
     NAMES.forEach(n => { cur[n] += (tg[n] - cur[n]) * k; });
     const spread = cur.spread;
-    big.setState({ lift: cur.lift, spread, clamp: cur.clamp, wheelDrop: cur.wd, spin: y * .012, swivel: Math.sin(y * .004) * .25 * (1 - cur.wd) });
+    big.setState({ lift: cur.lift, spread, clamp: cur.clamp, wheelDrop: cur.wd, nutFloat: cur.nf, spin: y * .012, swivel: Math.sin(y * .004) * .25 * (1 - cur.wd) });
     small.setState({ lift: Math.min(1, cur.lift), spread: 0, clamp: cur.clamp, wheelDrop: cur.wd, spin: y * .012 });
     big.root.position.x = 0; small.root.position.x = cur.sx;
     small.root.visible = cur.sx > -100;
